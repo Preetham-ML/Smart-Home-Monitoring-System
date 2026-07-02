@@ -1,49 +1,49 @@
-# Smart-Home-Monitoring-System
+# Smart Home Monitoring System
 
-An smart home system to monitor environment in home with ESP32, multiple sensors, and real-time data display on laptop. Track conditions at home over any local network.
+This is a simple home monitoring setup I built using an ESP32. It reads temperature, humidity, and motion, and also has a potentiometer to test analog input. Everything shows up on the Serial Monitor in real time.
 
 ---
 
-## Bill of Materials
+## Parts I Used
 
-| Component | Details |
+| Part | Notes |
 |---|---|
-| ESP32 Dev v1 | Microcontroller (brain of the system) |
-| Potentiometer 10kΩ | Measures voltage — analog value 0–4095 |
-| PIR Motion Sensor | Detects motion in the room |
-| LED + 220Ω Resistor | Glows when motion is detected |
-| DHT11 | Temperature & humidity sensor (mini weather station) |
+| ESP32 Dev v1 | main microcontroller |
+| DHT11 | for temp and humidity readings |
+| PIR motion sensor | detects when someone walks by |
+| LED + 220 ohm resistor | lights up when motion is detected |
+| Potentiometer 10k | just for analog voltage testing |
 
 ---
 
 ## Wiring
 
-### DHT11 (3-pin)
-| DHT11 Pin | ESP32 Pin |
+### DHT11
+| DHT11 pin | ESP32 pin |
 |---|---|
 | VCC | 3.3V |
 | GND | GND |
 | DATA | GPIO4 |
 
-### PIR Motion Sensor
-| PIR Pin | ESP32 Pin |
+### PIR sensor
+| PIR pin | ESP32 pin |
 |---|---|
 | VCC | VIN (5V) |
 | OUT | GPIO27 |
 | GND | GND |
 
 ### Potentiometer
-| Pot Pin | ESP32 Pin |
+| Pot pin | ESP32 pin |
 |---|---|
 | VCC | 3.3V |
 | GND | GND |
-| DATA (Wiper) | GPIO34 |
+| middle (wiper) | GPIO34 |
 
 ### LED
-| LED Pin | Connection |
+| LED pin | where it goes |
 |---|---|
-| Anode (+) | GPIO2 |
-| Cathode (−) | 220Ω Resistor → GND |
+| + (anode) | GPIO2 |
+| - (cathode) | 220 ohm resistor to GND |
 
 ---
 
@@ -52,19 +52,16 @@ An smart home system to monitor environment in home with ESP32, multiple sensors
 ```cpp
 #include <DHT.h>
 
-// ── Pin Definitions ──────────────────────────────────────────
-#define DHT_PIN       4       // DHT11 DATA → GPIO4
-#define PIR_PIN       27      // PIR OUT  → GPIO27
-#define LED_PIN       2       // LED Anode → GPIO2
-#define POT_PIN       34      // Potentiometer DATA → GPIO34 (ADC)
+#define DHT_PIN 4
+#define PIR_PIN 27
+#define LED_PIN 2
+#define POT_PIN 34
 
-// ── DHT Setup ────────────────────────────────────────────────
 #define DHT_TYPE DHT11
 DHT dht(DHT_PIN, DHT_TYPE);
 
-// ── Timing ───────────────────────────────────────────────────
-unsigned long lastDHTRead    = 0;
-const unsigned long DHT_INTERVAL = 2000;   // Read DHT every 2s
+unsigned long lastDHTRead = 0;
+const unsigned long DHT_INTERVAL = 2000;
 
 void setup() {
   Serial.begin(115200);
@@ -73,58 +70,55 @@ void setup() {
   pinMode(LED_PIN, OUTPUT);
   digitalWrite(LED_PIN, LOW);
 
-  // GPIO34 is input-only on ESP32, no pinMode needed for ADC
-  // but set attenuation for 0–3.3 V range
-  analogSetAttenuation(ADC_11db);   // full 0–3.3 V range → 0–4095
+  // GPIO34 is input only, no pinMode needed
+  // setting attenuation so we get full 0-3.3V range
+  analogSetAttenuation(ADC_11db);
 
   dht.begin();
 
-  Serial.println("=== Smart Home Monitor Started ===");
-  Serial.println("Timestamp(ms) | Temp(°C) | Humidity(%) | Motion | PotValue");
-  Serial.println("----------------------------------------------------------");
+  Serial.println("Smart Home Monitor running");
+  Serial.println("Time | Temp | Humidity | Motion | Pot");
 }
 
 void loop() {
   unsigned long now = millis();
 
-  // ── 1. PIR Motion Detection ──────────────────────────────
+  // read PIR and control LED
   bool motionDetected = digitalRead(PIR_PIN);
   digitalWrite(LED_PIN, motionDetected ? HIGH : LOW);
 
-  // ── 2. Potentiometer Reading ─────────────────────────────
-  int potValue = analogRead(POT_PIN);   // 0 – 4095
+  // read potentiometer
+  int potValue = analogRead(POT_PIN);
+  float voltage = potValue * (3.3 / 4095.0);
 
-  // Map to voltage for reference (optional)
-  float voltage = potValue * (3.3f / 4095.0f);
-
-  // ── 3. DHT11 Reading (every 2 seconds) ───────────────────
+  // read DHT11 every 2 seconds
   float temperature = NAN;
-  float humidity    = NAN;
+  float humidity = NAN;
 
   if (now - lastDHTRead >= DHT_INTERVAL) {
     lastDHTRead = now;
-    temperature = dht.readTemperature();   // °C
-    humidity    = dht.readHumidity();
+    temperature = dht.readTemperature();
+    humidity = dht.readHumidity();
 
     if (isnan(temperature) || isnan(humidity)) {
-      Serial.println("[DHT11] Read failed – check wiring!");
+      Serial.println("DHT11 read failed, check wiring");
       temperature = -999;
-      humidity    = -999;
+      humidity = -999;
     }
   }
 
-  // ── 4. Serial Output ─────────────────────────────────────
+  // print everything to serial
   Serial.print("Time: ");
   Serial.print(now);
-  Serial.print(" ms | Temp: ");
+  Serial.print("ms | Temp: ");
 
   if (temperature == -999) {
     Serial.print("ERR");
   } else if (!isnan(temperature)) {
     Serial.print(temperature, 1);
-    Serial.print(" °C");
+    Serial.print("C");
   } else {
-    Serial.print("--");   // waiting for next DHT read
+    Serial.print("--");
   }
 
   Serial.print(" | Humidity: ");
@@ -132,49 +126,45 @@ void loop() {
     Serial.print("ERR");
   } else if (!isnan(humidity)) {
     Serial.print(humidity, 1);
-    Serial.print(" %");
+    Serial.print("%");
   } else {
     Serial.print("--");
   }
 
   Serial.print(" | Motion: ");
-  Serial.print(motionDetected ? "DETECTED" : "None");
+  Serial.print(motionDetected ? "YES" : "no");
 
   Serial.print(" | Pot: ");
   Serial.print(potValue);
   Serial.print(" (");
   Serial.print(voltage, 2);
-  Serial.println(" V)");
+  Serial.println("V)");
 
-  delay(200);   // poll PIR & pot at ~5 Hz
+  delay(200);
 }
 ```
 
 ---
 
-## How It Works
+## How it works
 
-- **PIR Sensor** detects motion on GPIO27. When triggered, the LED on GPIO2 lights up instantly.
-- - **Potentiometer** feeds an analog voltage into GPIO34 (ADC input-only pin), read as a 0–4095 value mapping to 0–3.3V.
-  - - **DHT11** reports temperature (°C) and humidity (%) every 2 seconds via GPIO4 using a non-blocking timer.
-    - - All sensor readings are printed to the **Serial Monitor** at 115200 baud for real-time tracking over USB or local network.
-     
-      - ---
+The PIR sensor on GPIO27 detects motion and turns the LED on GPIO2 on or off. The potentiometer on GPIO34 gives an analog reading between 0 and 4095 (GPIO34 is ADC only on ESP32 so no pinMode). The DHT11 on GPIO4 reads temp and humidity but only every 2 seconds since it's slow. All the data gets printed to Serial Monitor at 115200 baud.
 
-      ## Dependencies
+---
 
-      Install the following libraries via **Arduino IDE → Library Manager**:
+## Libraries needed
 
-      - `DHT sensor library` by Adafruit
-      - - `Adafruit Unified Sensor` (required by DHT library)
-       
-        - ---
+Install these from Arduino IDE Library Manager:
+- DHT sensor library (by Adafruit)
+- - Adafruit Unified Sensor (required by the DHT library)
+ 
+  - ---
 
-        ## Serial Monitor Output Format
+  ## Serial output example
 
-        ```
-        Timestamp(ms) | Temp(°C) | Humidity(%) | Motion | PotValue
-        ----------------------------------------------------------
-        Time: 2000 ms | Temp: 28.0 °C | Humidity: 65.0 % | Motion: None | Pot: 2048 (1.65 V)
-        Time: 2200 ms | Temp: -- | Humidity: -- | Motion: DETECTED | Pot: 4000 (3.22 V)
-        ```
+  ```
+  Smart Home Monitor running
+  Time | Temp | Humidity | Motion | Pot
+  Time: 2000ms | Temp: 28.0C | Humidity: 65.0% | Motion: no | Pot: 2048 (1.65V)
+  Time: 2200ms | Temp: -- | Humidity: -- | Motion: YES | Pot: 4000 (3.22V)
+  ```
